@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+evidence/alerts/*.jpg
+evidence/log.json
+models/*.pt
+runs/
+*.pt

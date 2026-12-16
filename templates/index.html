@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Smart Camera Trap — Konservasi Hutan Indonesia (YOLO11n)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #060d0a;
+      color: #e6f2ec;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 1px solid #1c3629;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 24px; color: #34d399; letter-spacing: 0.5px; }
+    .badge {
+      background: #0f291e;
+      border: 1px solid #34d399;
+      color: #6ee7b7;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-family: monospace;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: #0c1813;
+      border: 1px solid #1c3629;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .card h2 { font-size: 16px; color: #a7f3d0; margin-bottom: 14px; }
+    .upload-box {
+      border: 2px dashed #28523d;
+      border-radius: 12px;
+      padding: 26px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-bottom: 14px;
+    }
+    .upload-box:hover { border-color: #34d399; background: #0f241b; }
+    .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+    button {
+      background: #10b981;
+      color: #04120c;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #34d399; }
+    .status-banner {
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .status-ALERT_INTRUDER { background: #3b0d14; border: 1px solid #f43f5e; color: #fda4af; }
+    .status-ALERT_VEHICLE { background: #3b2706; border: 1px solid #f59e0b; color: #fcd34d; }
+    .status-WILDLIFE { background: #0b2e1e; border: 1px solid #10b981; color: #6ee7b7; }
+    .status-EMPTY { background: #161f1b; border: 1px solid #475569; color: #cbd5e1; }
+    #preview { width: 100%; border-radius: 12px; display: none; border: 1px solid #1f3d2f; }
+    .det-list { margin-top: 12px; font-family: monospace; font-size: 13px; color: #a7f3d0; }
+    .log-item {
+      border-bottom: 1px solid #183024;
+      padding: 10px 0;
+      font-size: 13px;
+    }
+    .log-time { color: #64748b; font-family: monospace; font-size: 12px; }
+    .log-link { color: #38bdf8; text-decoration: none; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🌲 AI SMART CAMERA TRAP — KONSERVASI HUTAN</h1>
+        <p style="font-size:13px; color:#86efac; margin-top:4px;">Deteksi Satwa Liar, Potensi Pemburu & Kendaraan Ilegal Berbasis YOLO11n</p>
+      </div>
+      <div class="badge">Model: {{ model_name }}</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>📷 Uji Foto Camera Trap</h2>
+        <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+          <p id="fileLabel">Klik untuk pilih foto Camera Trap (.jpg / .png)</p>
+          <input type="file" id="fileInput" accept="image/*" style="display:none" />
+        </div>
+        <div class="controls">
+          <label style="font-size:13px;">Confidence: <strong id="confVal">0.35</strong></label>
+          <input type="range" id="confSlider" min="0.15" max="0.85" step="0.05" value="0.35" />
+          <button onclick="runDetect()">🔍 Analisis Sekarang</button>
+        </div>
+        <div id="statusBanner" class="status-banner"></div>
+        <img id="preview" alt="Hasil Deteksi" />
+        <div id="detList" class="det-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>📋 Log Aktivitas & Barang Bukti Terbaru</h2>
+        <div id="logContainer">
+          {% if logs %}
+            {% for item in logs %}
+              <div class="log-item">
+                <div class="log-time">{{ item.time }} • {{ item.infer_ms }} ms</div>
+                <div style="margin-top:3px; font-weight:600;">{{ item.status_text }}</div>
+                {% if item.evidence_file %}
+                  <a class="log-link" href="/evidence/{{ item.evidence_file }}" target="_blank">📎 Lihat Bukti Capture</a>
+                {% endif %}
+              </div>
+            {% endfor %}
+          {% else %}
+            <p style="color:#64748b; font-size:13px;">Belum ada deteksi. Unggah foto camera trap di sebelah kiri.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const confSlider = document.getElementById("confSlider");
+    const confVal = document.getElementById("confVal");
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) {
+        document.getElementById("fileLabel").textContent = "File dipilih: " + fileInput.files[0].name;
+      }
+    });
+    confSlider.addEventListener("input", () => { confVal.textContent = confSlider.value; });
+
+    async function runDetect() {
+      if (!fileInput.files[0]) { alert("Pilih foto terlebih dahulu!"); return; }
+      const fd = new FormData();
+      fd.append("image", fileInput.files[0]);
+      fd.append("conf", confSlider.value);
+
+      const banner = document.getElementById("statusBanner");
+      banner.style.display = "block";
+      banner.className = "status-banner status-EMPTY";
+      banner.textContent = "⏳ Memproses dengan YOLO11n...";
+
+      const res = await fetch("/api/detect", { method: "POST", body: fd });
+      const data = await res.json();
+      if (data.error) { banner.textContent = "❌ " + data.error; return; }
+
+      banner.className = "status-banner status-" + data.status;
+      banner.textContent = `${data.status_text} (${data.infer_ms} ms)`;
+
+      const img = document.getElementById("preview");
+      img.src = data.image_b64;
+      img.style.display = "block";
+
+      document.getElementById("detList").textContent = data.detections.length
+        ? "Objek: " + data.detections.map(d => `[${d.category}] ${d.label} (${d.confidence}%)`).join(" | ")
+        : "Tidak ada objek terdeteksi — frame kosong otomatis diabaikan.";
+    }
+  </script>
+</body>
+</html>
